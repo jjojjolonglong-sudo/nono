@@ -89,8 +89,11 @@ mask-position:top,center,bottom;mask-repeat:round no-repeat,no-repeat,round no-r
 .sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:center;padding:6px 0 2px}
 .sum.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sum>div>div:first-child{font-size:12px;color:var(--sub)}
-.sum>div>div:last-child{font-family:var(--mono);font-size:17px;font-weight:600;margin-top:2px}
-.sum.s3>div>div:last-child{font-size:15px}
+.sum>div>div:nth-child(2){font-family:var(--mono);font-size:17px;font-weight:600;margin-top:2px}
+.sum.s3>div>div:nth-child(2){font-size:15px}
+.row .a .est{color:var(--sub);font-weight:500}
+.row .a .est i{font-style:normal;font-family:var(--sans);font-size:13px}
+.sum .nest{display:block;font-size:10px;color:var(--faint);margin-top:2px}
 .sum small{font-family:var(--sans);font-size:13px;font-weight:500}
 .bar{padding:14px 0 0}
 .bar .b{display:flex;height:8px}
@@ -518,14 +521,14 @@ function recStatus(r){
   return['—',0];
 }
 function renderS(){
-  const act=S.rec.filter(r=>r.active),fixed=act.filter(r=>r.every==='월'&&r.amount!=null).reduce((a,r)=>a+r.amount,0),vary=act.filter(r=>r.amount==null).length;
+  const act=S.rec.filter(r=>r.active&&r.every==='월'),fixed=act.filter(r=>r.amount!=null).reduce((a,r)=>a+r.amount,0),vr=act.filter(r=>r.amount==null),vsum=vr.reduce((a,r)=>a+(r.est||0),0),noest=vr.filter(r=>!r.est).length;
   const dk=r=>r.day===0?32:r.day,ek={월:0,격월:1,년:2};
   const list=[...S.rec].sort((a,b)=>(b.active-a.active)||((ek[a.every]||0)-(ek[b.every]||0))||(a.every==='년'?(a.month||0)-(b.month||0):0)||(dk(a)-dk(b)));
   $('#app').innerHTML=topBar('Subscript')+bill(`
-    <div class="sum"><div><div>매달 고정액</div><div>${fmt(fixed)}</div></div><div><div>금액 변동</div><div>${vary}<small>건</small></div></div></div>
+    <div class="sum s3"><div><div>매달 고정액</div><div>${fmt(fixed)}</div></div><div><div>변동 (예상)</div><div><small>약 </small>${fmt(vsum)}</div>${noest?`<small class="nest">예상 금액 없는 ${noest}건 빠짐</small>`:''}</div><div><div>합계 (예상)</div><div><small>약 </small>${fmt(fixed+vsum)}</div></div></div>
     <div class="cut"></div>
     ${list.map(r=>{const [st,h]=recStatus(r);
-      return `<button class="row ${r.active?'':'off'}" data-rec="${r.id}"><span class="d">${recWhen(r)}</span><span class="t"><span class="v">${esc(r.name)}</span><span class="s">${esc([everyText(r),r.account_id?accLabel(r.account_id):'',r.via,r.cancel_alert&&r.active?'해지 알림':''].filter(Boolean).join(' · '))}</span></span><span class="a">${r.amount==null?'변동':fmt(r.amount)}<small>${h?`<span class="hlw">${st}</span>`:st}</small></span></button>`}).join('')||'<div class="empty">정기결제가 없어요</div>'}
+      return `<button class="row ${r.active?'':'off'}" data-rec="${r.id}"><span class="d">${recWhen(r)}</span><span class="t"><span class="v">${esc(r.name)}</span><span class="s">${esc([everyText(r),r.account_id?accLabel(r.account_id):'',r.via,r.cancel_alert&&r.active?'해지 알림':''].filter(Boolean).join(' · '))}</span></span><span class="a">${r.amount!=null?fmt(r.amount):r.est?`<span class="est"><i>약 </i>${fmt(r.est)}</span>`:'변동'}<small>${h?`<span class="hlw">${st}</span>`:st}</small></span></button>`}).join('')||'<div class="empty">정기결제가 없어요</div>'}
     <button class="sub" data-rec="">ADD</button>`);
 }
 
@@ -694,6 +697,7 @@ function drawRec(){
   const cats=catsOf('지출').map(c=>[c.id,c.name]),acc=accsSorted().filter(a=>a.kind!=='대출'&&(inQuick(a)||a.id===f.account_id)).map(a=>[a.id,a.name]);
   let h=`<div class="fr"><label for="r-name">이름</label><input id="r-name" data-rf="name" value="${esc(f.name)}" placeholder="입력"></div>
     <div class="fr"><label for="r-amt">금액</label><input id="r-amt" class="mono" data-rf="amount" inputmode="numeric" value="${f.amount?fmt(f.amount):''}" placeholder="매번 다르면 비워두기"></div>
+    <div class="fr${f.amount?' off':''}"><label for="r-est">예상 금액</label><input id="r-est" class="mono" data-rf="est" inputmode="numeric" value="${f.est?fmt(f.est):''}" placeholder="변동일 때 대략 · 없으면 비워두기"${f.amount?' disabled':''}></div>
     <div class="fr"><label for="r-ven">거래처</label><input id="r-ven" data-rf="vendor" value="${esc(f.vendor)}" placeholder="비우면 이름으로"></div>
     <div class="fr top"><span class="k">분류</span><div class="chips">${chipList(cats,f.category_id,'rcat')}</div></div>
     <div class="fr top"><span class="k">계좌</span><div class="chips">${chipList(acc,f.account_id,'racc')}</div></div>
@@ -711,7 +715,7 @@ async function recSave(){
   const f=S.pop.f,name=f.name.trim();if(!name){toast('이름을 넣어 주세요');return}
   const day=num(f.day);if(day<1||day>31){toast('며칠인지 넣어 주세요 (1~31)');return}
   const month=f.every==='월'?null:num(f.month);if(f.every!=='월'&&(month<1||month>12)){toast(f.every==='년'?'몇 월인지 넣어 주세요':'내는 달 하나를 넣어 주세요 (1~12)');return}
-  const row={name,vendor:f.vendor.trim()||null,amount:f.amount?num(f.amount):null,category_id:f.category_id||null,account_id:f.account_id||null,via:f.via||null,every:f.every,day,month,active:!!f.active,cancel_alert:!!f.cancel_alert};
+  const row={name,vendor:f.vendor.trim()||null,amount:f.amount?num(f.amount):null,est:!f.amount&&num(f.est)?num(f.est):null,category_id:f.category_id||null,account_id:f.account_id||null,via:f.via||null,every:f.every,day,month,active:!!f.active,cancel_alert:!!f.cancel_alert};
   try{
     if(S.pop.id)await q('nono_recurring?id=eq.'+S.pop.id,{method:'PATCH',body:JSON.stringify(row)});
     else{row.sort=nextSort(S.rec);row.start_on=nextDay(today());row.last_on=today();await q('nono_recurring',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(row)})}
@@ -728,7 +732,7 @@ function drawAsk(){
   const x=S.asks[0];if(!x){closePop();return}
   const r=x.r,n=Math.round((Date.parse(x.d)-Date.parse(today()))/864e5);
   $('#card').innerHTML=head(`<span class="mono">해지 알림 · ${md(x.d)} 결제 예정 (${n<=1?'내일':n+'일 뒤'})</span>`)+
-    `<div class="vb"><div class="vn">${esc(r.name)}</div><div class="va">${r.amount==null?'변동':fmt(r.amount)+'원'}</div>
+    `<div class="vb"><div class="vn">${esc(r.name)}</div><div class="va">${r.amount!=null?fmt(r.amount)+'원':r.est?'약 '+fmt(r.est)+'원':'변동'}</div>
     <div class="fl"><div><span>계좌</span><span>${esc([r.account_id?accLabel(r.account_id):'—',r.via].filter(Boolean).join(' · '))}</span></div><div><span>주기</span><span>${everyText(r)}</span></div></div>
     <p class="q">해지할 생각이었다면 결제일 전에 해지하세요.</p>
     <div class="two"><button class="sec" data-ask="stop">해지했어요</button><button class="pri" data-ask="keep">계속 쓸게요</button></div></div>`;
@@ -766,7 +770,8 @@ $('#ov').addEventListener('click',async e=>{
 });
 $('#ov').addEventListener('input',e=>{
   const i=e.target,p=S.pop;if(!p||p.k==='tx')return;const k=i.dataset.af||i.dataset.rf;if(!k)return;
-  if(['amount','base','value'].includes(k)){const d=i.value.replace(/\D/g,'').slice(0,13);p.f[k]=d;i.value=d?fmt(d):''}
+  if(['amount','base','value','est'].includes(k)){const d=i.value.replace(/\D/g,'').slice(0,13);p.f[k]=d;i.value=d?fmt(d):'';
+    if(k==='amount'&&p.k==='rec'){const e=$('#r-est');if(e){e.disabled=!!d;e.closest('.fr').classList.toggle('off',!!d)}}}
   else if(['day','month','pay_day'].includes(k)){const d=i.value.replace(/\D/g,'').slice(0,2);p.f[k]=d;i.value=d}
   else p.f[k]=i.value;
 });
@@ -792,7 +797,7 @@ $('#app').addEventListener('click',async e=>{
   if(d.open){openPop({k:'tx',id:d.open});return}
   if(d.qk){const a=accOf(d.qk);a.hidden=!a.hidden;keepScroll(renderA);try{await q('nono_account?id=eq.'+a.id,{method:'PATCH',body:JSON.stringify({hidden:a.hidden})})}catch(er){a.hidden=!a.hidden;keepScroll(renderA);toast(er.message)}return}
   if('acc'in d){const a=d.acc&&accOf(d.acc);openPop({k:'acc',id:d.acc||null,f:a?{name:a.name,kind:a.kind,link_id:a.link_id,pay_day:a.pay_day||'',base:a.base?String(a.base):'',value:a.value==null?'':String(a.value),hidden:a.hidden}:{name:'',kind:'카드',link_id:null,pay_day:'',base:'',value:'',hidden:false}});return}
-  if('rec'in d){const r=d.rec&&recOf(d.rec);openPop({k:'rec',id:d.rec||null,f:r?{name:r.name,vendor:r.vendor||'',amount:r.amount==null?'':String(r.amount),category_id:r.category_id,account_id:r.account_id,every:r.every||'월',day:r.day===0?31:(r.day||''),month:r.month||'',active:r.active,via:r.via||'',cancel_alert:!!r.cancel_alert}:{name:'',vendor:'',amount:'',category_id:null,account_id:LS.get('acct',null),every:'월',day:'',month:'',active:true,via:'',cancel_alert:false}});return}
+  if('rec'in d){const r=d.rec&&recOf(d.rec);openPop({k:'rec',id:d.rec||null,f:r?{name:r.name,vendor:r.vendor||'',amount:r.amount==null?'':String(r.amount),est:r.est?String(r.est):'',category_id:r.category_id,account_id:r.account_id,every:r.every||'월',day:r.day===0?31:(r.day||''),month:r.month||'',active:r.active,via:r.via||'',cancel_alert:!!r.cancel_alert}:{name:'',vendor:'',amount:'',est:'',category_id:null,account_id:LS.get('acct',null),every:'월',day:'',month:'',active:true,via:'',cancel_alert:false}});return}
   if(d.cat){openPop({k:'cat',id:d.cat,name:catOf(d.cat).name});return}
   if(d.cplus){S.catAdd=d.cplus;keepScroll(renderA);return}
 });
